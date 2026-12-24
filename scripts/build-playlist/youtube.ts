@@ -12,6 +12,7 @@ export interface YtVideo {
   views: number;
   embeddable: boolean;
   public: boolean;
+  publishedAt?: string;
 }
 
 /** ISO 8601 duration (PT5M8S, P1DT2H, P0D) → seconds. */
@@ -24,7 +25,7 @@ export function parseIsoDuration(iso: string): number {
 
 interface VideoResource {
   id: string;
-  snippet?: { title?: string; channelId?: string; channelTitle?: string };
+  snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string };
   contentDetails?: { duration?: string };
   statistics?: { viewCount?: string };
   status?: { embeddable?: boolean; privacyStatus?: string };
@@ -123,6 +124,7 @@ export function createYoutube(apiKey: string, fetchFn: typeof fetch) {
             views: Number(v.statistics?.viewCount ?? 0) || 0,
             embeddable: v.status?.embeddable === true,
             public: v.status?.privacyStatus === 'public',
+            publishedAt: v.snippet?.publishedAt,
           });
         }
       }

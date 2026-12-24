@@ -3,10 +3,14 @@ import { readFileSync } from 'node:fs';
 export interface CurationConfig {
   seedArtists: string[];
   trustedChannels: { name: string; channelId: string }[];
+  /** Channels that share a band's name but aren't the band. */
+  blockedChannels: { name: string; channelId: string }[];
   genreTags: string[];
   discoveryDepth: number;
   similarPerArtist: number;
   maxVideosPerArtist: number;
+  /** An artist's newest video gets one of their slots if it's at most this old. */
+  recentDays: number;
   seedShare: number;
   artistGapSeconds: number;
   maxTotalSeconds: number;
@@ -18,6 +22,7 @@ const NUMBER_FIELDS = [
   'discoveryDepth',
   'similarPerArtist',
   'maxVideosPerArtist',
+  'recentDays',
   'seedShare',
   'artistGapSeconds',
   'maxTotalSeconds',
@@ -43,11 +48,11 @@ export function loadConfig(path: string): CurationConfig {
 
   if (!isStringArray(o.seedArtists) || o.seedArtists.length === 0) fail('seedArtists must be a non-empty list of artist names');
   if (!isStringArray(o.genreTags)) fail('genreTags must be a list of tags');
-  if (
-    !Array.isArray(o.trustedChannels) ||
-    !o.trustedChannels.every((c) => typeof c?.name === 'string' && typeof c?.channelId === 'string' && c.channelId !== '')
-  ) {
-    fail('trustedChannels must be a list of { name, channelId }');
+  for (const field of ['trustedChannels', 'blockedChannels'] as const) {
+    const v = o[field];
+    if (!Array.isArray(v) || !v.every((c) => typeof c?.name === 'string' && typeof c?.channelId === 'string' && c.channelId !== '')) {
+      fail(`${field} must be a list of { name, channelId }`);
+    }
   }
   for (const field of NUMBER_FIELDS) {
     const v = o[field];

@@ -1,16 +1,20 @@
 const API = 'https://ws.audioscrobbler.com/2.0/';
+const NOT_FOUND = 6;
 
 // Last.fm's JSON turns one-item lists into a bare object.
 const list = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
 export function createLastfm(apiKey: string, fetchFn: typeof fetch) {
-  /** Calls a Last.fm method. Returns null when Last.fm reports an error (unknown artist etc.). */
+  /** Calls a Last.fm method. Returns null for an unknown artist or track; throws on any other error. */
   async function call<T>(method: string, params: Record<string, string>): Promise<T | null> {
     const url = new URL(API);
     url.search = new URLSearchParams({ method, ...params, api_key: apiKey, format: 'json', autocorrect: '1' }).toString();
     const res = await fetchFn(url);
-    const body = (await res.json().catch(() => undefined)) as (T & { error?: number }) | undefined;
-    if (body && typeof body === 'object' && 'error' in body) return null;
+    const body = (await res.json().catch(() => undefined)) as (T & { error?: number; message?: string }) | undefined;
+    if (body && typeof body === 'object' && 'error' in body) {
+      if (body.error === NOT_FOUND) return null;
+      throw new Error(`Last.fm ${method} failed: error ${body.error} (${body.message ?? 'no message'})`);
+    }
     if (!res.ok || body === undefined) throw new Error(`Last.fm ${method} failed: HTTP ${res.status}`);
     return body;
   }

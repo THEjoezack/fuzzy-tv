@@ -5,10 +5,20 @@
     { "name": "Sub Pop", "channelId": "UCsgEkEWaXKQwrhlLHFbcQFw" },
     { "name": "Sacred Bones Records", "channelId": "UCurYp7uH6wCzrc9ugUxz2Xw" }
   ],
+  "blockedChannels": [
+    { "name": "Asteroid (Warhammer animations)", "channelId": "UCXca96wm5kBCeuxGwdXr-jA" },
+    { "name": "Remina (League of Legends)", "channelId": "UCnZ00lVphAqZ11vJUL5ImNQ" },
+    { "name": "Darkher (RuneScape PVP)", "channelId": "UCCVQo5CVOAjQZy7LexUNi1g" },
+    { "name": "Fuzz (Roblox)", "channelId": "UCk_YaS7EjbnUe6r_1colvlA" },
+    { "name": "Wand (Dead by Daylight)", "channelId": "UCsCe6UkK-xuPrA8QzQk0nfw" },
+    { "name": "Yin Yin (VRChat streams)", "channelId": "UCc4AcDLn8PB1oASURUSqcWQ" },
+    { "name": "The Dead Pirates (Free Fire clips)", "channelId": "UChoK2m6MJPhdfLZJyqNk86g" }
+  ],
   "genreTags": ["rock", "psychedelic rock", "garage rock", "stoner rock", "post-punk", "punk", "indie rock", "noise rock", "shoegaze", "alternative rock", "heavy psych", "doom metal", "space rock", "krautrock"],
   "discoveryDepth": 2,
   "similarPerArtist": 10,
   "maxVideosPerArtist": 3,
+  "recentDays": 180,
   "seedShare": 0.333,
   "artistGapSeconds": 10800,
   "maxTotalSeconds": 86400,

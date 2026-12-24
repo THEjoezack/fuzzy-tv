@@ -9,6 +9,8 @@ import type { Youtube, YtVideo } from '../../scripts/build-playlist/youtube';
 
 const cfg: CurationConfig = {
   seedArtists: ['Seed One', 'Seed Two', 'Seed Three'],
+  blockedChannels: [],
+  recentDays: 180,
   trustedChannels: [{ name: 'KEXP', channelId: 'UCkexp' }],
   genreTags: ['rock'],
   discoveryDepth: 1,
@@ -62,6 +64,42 @@ const youtube: Youtube = {
 };
 
 const go = () => run({ cfg, lastfm, youtube, now: new Date('2026-11-15T12:00:00Z'), cacheDir: mkdtempSync(join(tmpdir(), 'fuzzy-run-')) });
+
+describe('run without Last.fm', () => {
+  const down: Lastfm = {
+    similar: async () => { throw new Error('Last.fm refused'); },
+    info: async () => { throw new Error('Last.fm refused'); },
+    album: async () => { throw new Error('Last.fm refused'); },
+  };
+  const base = { cfg, lastfm: down, youtube, now: new Date('2026-11-15T12:00:00Z') };
+  const dir = () => mkdtempSync(join(tmpdir(), 'fuzzy-run-'));
+
+  test('stops when discovery fails', async () => {
+    await expect(run({ ...base, cacheDir: dir() })).rejects.toThrow('Last.fm refused');
+  });
+
+  test('savedArtists replaces discovery, and missing albums are reported rather than fatal', async () => {
+    const saved = (await go()).artists;
+    const { playlist, report } = await run({ ...base, cacheDir: dir(), savedArtists: saved });
+    expect(playlist.videos.map((v) => v.id).sort()).toEqual(['db1', 'dc1', 'dupe', 'k1', 's1a', 's1b', 's2a']);
+    expect(report.join('\n')).toMatch(/album lookups failed: 7/);
+  });
+
+  test('seeds come from the config, not the saved list', async () => {
+    const saved = (await go()).artists;
+    const { artists } = await run({ ...base, cfg: { ...cfg, seedArtists: ['Seed One', 'Disc A'] }, cacheDir: dir(), savedArtists: saved });
+    expect(artists.filter((a) => a.source === 'seed').map((a) => a.name)).toEqual(['Seed One', 'Disc A']);
+    expect(artists.map((a) => a.name)).not.toContain('Seed Two');
+    expect(artists.filter((a) => a.name === 'Disc A')).toHaveLength(1);
+  });
+});
+
+test('a blocked channel contributes nothing', async () => {
+  const blocked = { ...cfg, blockedChannels: [{ name: 'Not the band', channelId: 'UCdiscB' }] };
+  const { playlist, report } = await run({ cfg: blocked, lastfm, youtube, now: new Date('2026-11-15T12:00:00Z'), cacheDir: mkdtempSync(join(tmpdir(), 'fuzzy-run-')) });
+  expect(playlist.videos.map((v) => v.id)).not.toContain('db1');
+  expect(report.join('\n')).toMatch(/blocked channel: 1 \(Disc B\)/);
+});
 
 describe('run', () => {
   test('builds a filtered, attributed playlist', async () => {

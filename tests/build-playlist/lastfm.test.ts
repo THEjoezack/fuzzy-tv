@@ -42,6 +42,15 @@ describe('lastfm.similar', () => {
   });
 });
 
+describe('Last.fm refusals', () => {
+  const refused = JSON.stringify({ message: 'Pro Required', error: 33 });
+  test.each(['similar', 'info', 'album'] as const)('%s throws on any error other than "not found"', async (method) => {
+    const client = createLastfm('test-key', fakeFetch(refused, 403).fn);
+    const call = method === 'similar' ? client.similar('X', 10) : method === 'info' ? client.info('X') : client.album('X', 'Y');
+    await expect(call).rejects.toThrow(/error 33.*Pro Required/);
+  });
+});
+
 describe('lastfm.info', () => {
   test('parses name, listeners, lowercased tags', async () => {
     const f = fakeFetch(fixture('getInfo'));

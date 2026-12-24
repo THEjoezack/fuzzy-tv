@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import type { Playlist } from '../../src/types';
 import { cached } from './cache';
@@ -12,6 +12,9 @@ import { createYoutube, type Youtube, type YtVideo } from './youtube';
 const ARTIST_UPLOADS = 50;
 // Session channels post daily, so look further back than an artist channel.
 const TRUSTED_UPLOADS = 500;
+// New uploads and view counts should show up daily; everything else is permanent.
+const UPLOADS_MAX_AGE_MS = 12 * 3600 * 1000;
+const SAVED_ARTISTS = 'curation/artists.json';
 const OUTPUT = 'public/videos.json';
 
 export async function run(opts: {
@@ -20,21 +23,32 @@ export async function run(opts: {
   youtube: Youtube;
   now: Date;
   cacheDir?: string;
-}): Promise<{ playlist: Playlist; report: string[] }> {
-  const { cfg, lastfm, youtube, now, cacheDir = 'curation/cache' } = opts;
+  /** Use this artist list instead of discovering through Last.fm. Seeds still come from cfg. */
+  savedArtists?: ArtistNode[];
+}): Promise<{ playlist: Playlist; report: string[]; artists: ArtistNode[] }> {
+  const { cfg, lastfm, youtube, now, cacheDir = 'curation/cache', savedArtists } = opts;
   const uploadsOf = (channelId: string, max: number) =>
-    cached(`uploads:${channelId}:${max}`, () => youtube.uploads(channelId, max), cacheDir);
+    cached(`uploads:${channelId}:${max}`, () => youtube.uploads(channelId, max), cacheDir, {
+      maxAgeMs: UPLOADS_MAX_AGE_MS,
+      now: now.getTime(),
+    });
 
-  const nodes = await expandArtists(cfg, lastfm);
+  const nodes = savedArtists ? withSeeds(cfg, savedArtists) : await expandArtists(cfg, lastfm);
+  const blocked = new Set(cfg.blockedChannels.map((c) => c.channelId));
   const byKey = new Map(nodes.map((n) => [normalize(n.name), n]));
 
   const found: { video: YtVideo; node: ArtistNode; title: string }[] = [];
   const noChannel: string[] = [];
+  const blockedArtists: string[] = [];
 
   for (const node of nodes) {
     const channel = await cached(`channel:${node.name}`, () => youtube.findArtistChannel(node.name), cacheDir);
     if (!channel) {
       noChannel.push(node.name);
+      continue;
+    }
+    if (blocked.has(channel.channelId)) {
+      blockedArtists.push(node.name);
       continue;
     }
     for (const video of await uploadsOf(channel.channelId, ARTIST_UPLOADS)) {
@@ -72,12 +86,18 @@ export async function run(opts: {
       source: node.source,
       listeners: node.listeners,
       views: video.views,
+      publishedAt: video.publishedAt,
     });
   }
 
-  const videos = buildOrder(candidates, cfg);
+  const videos = buildOrder(candidates, cfg, now);
+  // Albums are only caption garnish, so a Last.fm failure here isn't worth losing the build.
+  let albumFailures = 0;
   for (const v of videos) {
-    const album = await cached(`album:${v.artist}|${v.title}`, () => lastfm.album(v.artist, v.title), cacheDir);
+    const album = await cached(`album:${v.artist}|${v.title}`, () => lastfm.album(v.artist, v.title), cacheDir).catch(() => {
+      albumFailures++;
+      return undefined;
+    });
     if (album) v.album = album;
   }
 
@@ -88,12 +108,25 @@ export async function run(opts: {
   const report = [
     `artists: ${nodes.length} (${seeds} seed, ${nodes.length - seeds} discovered)`,
     `no YouTube channel: ${noChannel.length}${noChannel.length ? ` (${noChannel.join(', ')})` : ''}`,
+    `blocked channel: ${blockedArtists.length}${blockedArtists.length ? ` (${blockedArtists.join(', ')})` : ''}`,
     `candidates: ${found.length} found, ${candidates.length} passed filters`,
     `rejected: ${rejected} (${[...rejections].map(([reason, n]) => `${reason}: ${n}`).join(', ') || 'none'})`,
     `playlist: ${videos.length} videos, ${(totalSeconds / 3600).toFixed(1)} hours, seed share ${videos.length ? Math.round((seedVideos / videos.length) * 100) : 0}%`,
   ];
 
-  return { playlist: { generatedAt: now.toISOString(), totalSeconds, videos }, report };
+  if (albumFailures > 0) report.push(`album lookups failed: ${albumFailures} (those captions have no album)`);
+
+  return { playlist: { generatedAt: now.toISOString(), totalSeconds, videos }, report, artists: nodes };
+}
+
+/** The config's seeds plus the saved discovered artists. */
+function withSeeds(cfg: CurationConfig, saved: ArtistNode[]): ArtistNode[] {
+  const byKey = new Map(saved.map((n) => [normalize(n.name), n]));
+  const seedKeys = new Set(cfg.seedArtists.map(normalize));
+  return [
+    ...cfg.seedArtists.map((name): ArtistNode => ({ listeners: 0, tags: [], ...byKey.get(normalize(name)), name, source: 'seed' })),
+    ...saved.filter((n) => n.source === 'discovered' && !seedKeys.has(normalize(n.name))),
+  ];
 }
 
 async function main(): Promise<void> {
@@ -105,16 +138,24 @@ async function main(): Promise<void> {
   const { YOUTUBE_API_KEY, LASTFM_API_KEY } = process.env;
   if (!YOUTUBE_API_KEY || !LASTFM_API_KEY) throw new Error('.env needs both YOUTUBE_API_KEY and LASTFM_API_KEY.');
 
-  const { playlist, report } = await run({
+  const useSaved = process.argv.includes('--saved-artists');
+  const { playlist, report, artists } = await run({
     cfg: loadConfig('curation/seeds.json'),
     lastfm: createLastfm(LASTFM_API_KEY, fetch),
     youtube: createYoutube(YOUTUBE_API_KEY, fetch),
     now: new Date(),
+    savedArtists: useSaved ? (JSON.parse(readFileSync(SAVED_ARTISTS, 'utf8')) as ArtistNode[]) : undefined,
+  }).catch((e: Error) => {
+    if (!useSaved && e.message.startsWith('Last.fm')) {
+      e.message += `\n${OUTPUT} is unchanged. To rebuild with the artists in ${SAVED_ARTISTS}: npm run build:playlist -- --saved-artists`;
+    }
+    throw e;
   });
   for (const line of report) console.log(line);
   if (playlist.videos.length === 0) throw new Error(`No videos survived; leaving ${OUTPUT} unchanged.`);
   writeFileSync(OUTPUT, `${JSON.stringify(playlist, null, 2)}\n`);
   console.log(`wrote ${OUTPUT}`);
+  if (!useSaved) writeFileSync(SAVED_ARTISTS, `${JSON.stringify(artists, null, 2)}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

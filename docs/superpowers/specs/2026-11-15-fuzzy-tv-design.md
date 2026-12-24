@@ -83,11 +83,11 @@ The curation script caps the playlist at **24 hours** of total length, so each v
 - 60s ≤ duration < 600s
 - embeddable and public
 - views ≥ 2,000 (configurable)
-- not a "- Topic" auto-generated channel
-- title doesn't match: full set / full album / full concert / full show / full performance / reaction / tutorial / lesson / interview / teaser / trailer / #shorts / cover
+- not a "- Topic" auto-generated channel, and not in `blockedChannels` (unrelated channels that share a band's name)
+- title doesn't match: full set / full album / full concert / full show / full performance / reaction / tutorial / lesson / interview / studio tour / behind the scenes / behind the curtain / teaser / trailer / #shorts / cover
 
 **Fairness and mix:**
-- At most 3 videos per artist.
+- At most 3 videos per artist: the most viewed, with one slot going to their newest video if it's under 180 days old (added 2026-12-24).
 - About 1 in 3 slots goes to seed artists, 2 in 3 to discovered artists.
 - An artist can't air again within 3 hours of playlist time.
 - Smaller artists get weighted up (by inverse log of Last.fm listeners).

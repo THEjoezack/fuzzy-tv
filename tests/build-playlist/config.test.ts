@@ -41,6 +41,10 @@ describe('loadConfig', () => {
     expect(() => loadConfig(withConfig({ ...shipped(), trustedChannels: [{ name: 'KEXP' }] }))).toThrow(/trustedChannels/);
   });
 
+  test('rejects a malformed blocked channel', () => {
+    expect(() => loadConfig(withConfig({ ...shipped(), blockedChannels: [{ name: 'X' }] }))).toThrow(/blockedChannels/);
+  });
+
   test('rejects invalid JSON with the file path', () => {
     const path = withConfig({});
     writeFileSync(path, '{ nope');

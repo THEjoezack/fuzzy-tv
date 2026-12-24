@@ -5,6 +5,8 @@ import type { Video } from '../../src/types';
 
 const cfg = (over: Partial<CurationConfig> = {}): CurationConfig => ({
   seedArtists: ['x'],
+  blockedChannels: [],
+  recentDays: 180,
   trustedChannels: [],
   genreTags: [],
   discoveryDepth: 2,
@@ -58,6 +60,25 @@ describe('buildOrder', () => {
     const flood = out.filter((v) => v.artist === 'flood');
     expect(flood).toHaveLength(3);
     expect(flood.map((v) => v.id).sort()).toEqual(['flood-0', 'flood-1', 'flood-2']);
+  });
+
+  describe('recent slot', () => {
+    const now = new Date('2026-12-24T00:00:00Z');
+    const dated = (dates: string[]) => mk('band', dates.length).map((c, i) => ({ ...c, publishedAt: dates[i] }));
+    const ids = (dates: string[], over = {}) => buildOrder(dated(dates), cfg(over), now).map((v) => v.id).sort();
+
+    test('the newest video airs even when older ones have more views', () => {
+      expect(ids(['2020-01-01', '2026-10-15', '2020-01-01', '2026-10-20', '2026-11-05'])).toEqual(['band-0', 'band-1', 'band-4']);
+    });
+    test('a newest video older than recentDays gets no slot', () => {
+      expect(ids(['2020-01-01', '2020-01-01', '2020-01-01', '2026-01-05'])).toEqual(['band-0', 'band-1', 'band-2']);
+    });
+    test('a newest video already among the most viewed changes nothing', () => {
+      expect(ids(['2026-12-01', '2020-01-01', '2020-01-01', '2026-10-05'])).toEqual(['band-0', 'band-1', 'band-2']);
+    });
+    test('a cap of 1 keeps the most viewed', () => {
+      expect(ids(['2020-01-01', '2026-12-01'], { maxVideosPerArtist: 1 })).toEqual(['band-0']);
+    });
   });
 
   test('cap groups artist names loosely ("The X" = "x")', () => {

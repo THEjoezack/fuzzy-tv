@@ -2,7 +2,7 @@ import type { Video } from '../../src/types';
 import type { CurationConfig } from './config';
 import { normalize } from './filters';
 
-export type Candidate = Video & { listeners: number; views?: number };
+export type Candidate = Video & { listeners: number; views?: number; publishedAt?: string };
 
 interface ArtistQueue {
   source: Video['source'];
@@ -30,8 +30,23 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
   return items;
 }
 
-function strip({ listeners: _l, views: _v, ...video }: Candidate): Video {
+function strip({ listeners: _l, views: _v, publishedAt: _p, ...video }: Candidate): Video {
   return video;
+}
+
+/**
+ * An artist's videos for the loop: the most viewed, with one slot going to
+ * their newest video if it's recent, so new releases air before they've had
+ * time to out-view the old ones.
+ */
+function pickVideos(group: Candidate[], cfg: CurationConfig, now: Date): Candidate[] {
+  const byViews = [...group].sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const top = byViews.slice(0, cfg.maxVideosPerArtist);
+  if (cfg.maxVideosPerArtist < 2) return top;
+  const published = (c: Candidate) => (c.publishedAt ? Date.parse(c.publishedAt) : -Infinity);
+  const newest = byViews.reduce((a, b) => (published(b) > published(a) ? b : a));
+  if (top.includes(newest) || now.getTime() - published(newest) > cfg.recentDays * 86_400_000) return top;
+  return [...top.slice(0, -1), newest];
 }
 
 /**
@@ -40,7 +55,7 @@ function strip({ listeners: _l, views: _v, ...video }: Candidate): Video {
  * same artist (relaxed only when nothing else is left), smaller artists
  * weighted up, and a total-length cap.
  */
-export function buildOrder(candidates: Candidate[], cfg: CurationConfig): Video[] {
+export function buildOrder(candidates: Candidate[], cfg: CurationConfig, now = new Date()): Video[] {
   const rng = mulberry32(cfg.shuffleSeed);
 
   const groups = new Map<string, Candidate[]>();
@@ -51,9 +66,7 @@ export function buildOrder(candidates: Candidate[], cfg: CurationConfig): Video[
 
   const queues = new Map<string, ArtistQueue>();
   for (const [key, group] of groups) {
-    const top = [...group]
-      .sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .slice(0, cfg.maxVideosPerArtist);
+    const top = pickVideos(group, cfg, now);
     queues.set(key, {
       source: group[0].source,
       weight: 1 / Math.log10(group[0].listeners + 10),

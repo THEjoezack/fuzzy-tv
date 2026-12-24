@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -36,4 +36,24 @@ test('a failing fn caches nothing', async () => {
   const dir = tempDir();
   await expect(cached('bad', async () => { throw new Error('quota'); }, dir)).rejects.toThrow('quota');
   expect(await cached('bad', async () => 'ok', dir)).toBe('ok');
+});
+
+test('with maxAgeMs, entries are reused until they expire', async () => {
+  const dir = tempDir();
+  let calls = 0;
+  const fn = async () => ++calls;
+  const at = (now: number) => cached('k', fn, dir, { maxAgeMs: 1000, now });
+  expect(await at(5000)).toBe(1);
+  expect(await at(5999)).toBe(1);
+  expect(await at(6000)).toBe(2);
+});
+
+test('with maxAgeMs, an entry saved without a timestamp counts as expired', async () => {
+  const dir = tempDir();
+  await cached('k', async () => 'old', dir);
+  const file = join(dir, readdirSync(dir)[0]);
+  const { savedAt: _s, ...legacy } = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify(legacy));
+  expect(await cached('k', async () => 'new', dir)).toBe('old');
+  expect(await cached('k', async () => 'new', dir, { maxAgeMs: 1000 })).toBe('new');
 });

@@ -67,6 +67,9 @@ describe('passesFilters', () => {
     ['FULL ALBUM', { title: 'SLIFT - ILION FULL ALBUM' }],
     ['Reaction', { title: 'Reaction: SLIFT - Ummon' }],
     ['#shorts', { title: 'SLIFT live #shorts' }],
+    ['Studio Tour', { title: 'King Buffalo - Studio Tour' }],
+    ['Behind the scenes', { title: 'SLIFT - Behind The Scenes' }],
+    ['Behind the curtain', { title: 'Chelsea Wolfe - Behind The Curtain: THE DARK World Tour' }],
     ['Interview', { title: 'SLIFT Interview at Roadburn' }],
   ];
   test.each(rejects)('rejects %s with a reason', (_label, over) => {

@@ -5,6 +5,8 @@ import type { Lastfm } from '../../scripts/build-playlist/lastfm';
 
 const cfg = (over: Partial<CurationConfig> = {}): CurationConfig => ({
   seedArtists: ['A'],
+  blockedChannels: [],
+  recentDays: 180,
   trustedChannels: [],
   genreTags: ['rock', 'post-punk'],
   discoveryDepth: 2,

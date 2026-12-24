@@ -37,11 +37,28 @@ At midnight the loop restarts from the first video, even mid-video. That jump is
    - `LASTFM_API_KEY`: from <https://www.last.fm/api/account/create>.
 
    `.env` is gitignored. Never put keys anywhere else in the repo; `npm test` fails if it finds one.
-2. Edit `curation/seeds.json`: seed artists, trusted channels (live-session channels and labels), genre tags, and the fairness knobs.
+2. Edit `curation/seeds.json`: seed artists, trusted channels (live-session channels and labels), blocked channels, genre tags, and the fairness knobs.
 3. Run `npm run build:playlist`. It prints a report: artists found, candidates, rejections by reason, final count, total hours, seed share.
 4. Spot-check a few entries, then commit `public/videos.json`.
 
-API responses are cached forever in `curation/cache/` (gitignored), so reruns are cheap and a run that hits the YouTube daily quota can pick up the next day. Delete that folder to refresh.
+Channel and album lookups are cached forever in `curation/cache/` (gitignored), so reruns are cheap and a run that hits the YouTube daily quota can pick up the next day. Upload lists and view counts are refetched when they're more than 12 hours old. Don't delete the folder just to refresh: each channel lookup costs 100 of the 10,000 daily quota units.
+
+### When Last.fm refuses
+
+If Last.fm rejects a request during discovery, the build stops and leaves `public/videos.json` unchanged. As of 2026-12-24 it does this for free keys (error 33, "Pro Required"). To rebuild with the artists already known:
+
+```sh
+npm run build:playlist -- --saved-artists
+```
+
+This reads `curation/artists.json`, which every successful Last.fm run rewrites. New videos from those artists are found, but no new artists. To add an artist by hand, add them to `seedArtists`, or add a `"source": "discovered"` entry to `artists.json`. Albums that aren't already cached are left off the captions.
+
+### Why a new video might not show up
+
+- **It isn't the artist's newest, or in their most viewed.** Each artist gets `maxVideosPerArtist` (3) slots by all-time views. If their newest video that passes the filters is under `recentDays` (180) old and isn't already in, it takes the last slot.
+- **The filters rejected it:** length, view floor (`minViews`), or title words. See `scripts/build-playlist/filters.ts`.
+- **The artist isn't known,** or has no YouTube channel whose name matches exactly. The report lists the artists with no channel.
+- **The channel is blocked.** Channels are matched by name only, so a band can match an unrelated channel. When you spot one, add it to `blockedChannels` in `curation/seeds.json`.
 
 ## Deploy (Netlify)
 

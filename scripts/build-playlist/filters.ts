@@ -3,7 +3,7 @@ import type { YtVideo } from './youtube';
 
 const MIN_SECONDS = 60;
 const MAX_SECONDS = 600;
-const DENY = /\b(full (set|album|concert|show|performance)|reaction|tutorial|lesson|interview|teaser|trailer|cover)\b|#shorts/i;
+const DENY = /\b(full (set|album|concert|show|performance)|reaction|tutorial|lesson|interview|studio tour|behind the (scenes|curtain)|teaser|trailer|cover)\b|#shorts/i;
 const SEPARATOR = / [-–—] /;
 const JUNK_SUFFIX = /\s*[([]([^()[\]]*)[)\]]\s*$/;
 const JUNK_WORDS = /official|video|visuali[sz]er|lyric|audio|\bhd\b|\b4k\b/i;

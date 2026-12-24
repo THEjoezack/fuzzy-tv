@@ -19,7 +19,7 @@ function fakeApi(routes: Record<string, Route>) {
 
 const video = (id: string, over: Record<string, unknown> = {}) => ({
   id,
-  snippet: { title: `Band - Song ${id}`, channelId: 'UCband', channelTitle: 'Band' },
+  snippet: { title: `Band - Song ${id}`, channelId: 'UCband', channelTitle: 'Band', publishedAt: '2026-11-05T16:00:29Z' },
   contentDetails: { duration: 'PT3M30S' },
   statistics: { viewCount: '12345' },
   status: { embeddable: true, privacyStatus: 'public' },
@@ -62,6 +62,7 @@ describe('uploads', () => {
       views: 12345,
       embeddable: true,
       public: true,
+      publishedAt: '2026-11-05T16:00:29Z',
     });
     expect(vids[1]).toMatchObject({ embeddable: false, public: false, views: 0, durationSeconds: 3600 });
 
